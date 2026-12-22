@@ -1,7 +1,7 @@
 // Funciona sem internet. O domínio github.io é dividido com outros apps:
 // este arquivo só mexe em caches que começam com "mykeys-".
 const PREFIX = 'mykeys-';
-const VERSION = PREFIX + 'v2';
+const VERSION = PREFIX + 'v3';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'assets/css/app.css',
   ...['app', 'store', 'smart', 'parser', 'art', 'icons', 'md'].map((f) => `assets/js/${f}.js`),
   'assets/fonts/jost.woff2', 'assets/fonts/jost-italic.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'data/items.json', 'data/reels.json'];

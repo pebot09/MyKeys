@@ -59,7 +59,6 @@ export default {
   acustica: [7, 'Som analógico impressionante, à custa de muito processador.'],
   soundtoys: [9, 'Decapitator, EchoBoy e companhia estão em incontáveis discos. Fáceis e com muito caráter.'],
   'ik-multimedia': [7.5, 'Forte em amplificadores e com versões grátis úteis. A loja é confusa.'],
-  't-rex': [6.5, 'O T-RackS é competente em mix e master, mas não é primeira escolha.', 1],
   // canais
   'josh-bae': [6.5, 'Recomendado pelo autor do reel por aulas perspicazes.', 1],
   synthet: [6.5, 'Vídeos curtos e úteis para pegar ideias rápidas.', 1],

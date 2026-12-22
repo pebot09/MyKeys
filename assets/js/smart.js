@@ -74,6 +74,10 @@ export function parseQuery(q, all = []) {
     if (src) { filters.push({ label: `alternativas a ${src.title}`, test: (it) => it.id !== src.id && (src.alt?.length ? src.alt.includes(it.id) || (it.alt || []).includes(src.id) : it.kind === 'ferramenta' && it.goals.some((g) => src.goals.includes(g))) }); t = t.replace(alt[0].replace(/gratis.*$/, ''), ' '); }
   }
   for (const [re, label, test] of INTENTS) if (re.test(t) && !(label.startsWith('grátis') && filters.some((f) => f.label === 'só grátis'))) { filters.push({ label, test }); t = t.replace(re, ' '); }
+  const n = t.match(/\bnota (?:acima de |maior que |a partir de |minima |de )?(\d+(?:[.,]\d)?)(?: ou mais| pra cima)?\b/);
+  if (n) { const v = +n[1].replace(',', '.'); filters.push({ label: `nota ${n[1]} ou mais`, test: (it) => it.score >= v }); t = t.replace(n[0], ' '); }
+  const top = /\b(melhor|melhores|top|mais bem avaliad[oa]s?)\b/;
+  if (top.test(t)) { filters.push({ label: 'melhores notas primeiro', best: true, test: () => true }); t = t.replace(top, ' '); }
   const terms = []; for (const [re, w, test] of ACTIONS) if (re.test(t)) { terms.push({ w, s: w, re: test }); t = t.replace(re, ' '); }
   for (const w of words(t)) { if (STOP.has(w) || (w.length < 2)) continue; if (!terms.some((x) => x.s === stem(w))) terms.push({ w: String(q).split(/[^\p{L}\p{N}]+/u).find((x) => norm(x) === w)?.toLowerCase() || w, s: stem(w) }); }
   return { filters, terms };
@@ -92,19 +96,21 @@ const textOf = (it) => norm(`${it.title}. ${it.what}. ${it.when}. ${it.tags}`);
 export function search(all, q) {
   const { filters, terms } = parseQuery(q, all);
   const pool = all.filter((it) => filters.every((f) => f.test(it)));
-  if (!terms.length) return { items: pool.map((r) => ({ r, s: 0 })), filters, terms: [], missing: [] };
+  const best1 = filters.some((f) => f.best);
+  if (!terms.length) return { items: pool.map((r) => ({ r, s: best1 ? r.score ?? 0 : 0 })), filters, terms: [], missing: [], best: best1 };
   const N = all.length;
   const score = (it, t) => (t.re ? (t.re.test(textOf(it)) ? 5 : 0) : termScore(index(it), t.s));
   const info = terms.map((t) => { const df = all.reduce((n, it) => n + (score(it, t) > 0), 0); return { ...t, df, idf: Math.log(1 + N / (df + 1)) }; });
   const tot = info.reduce((n, t) => n + t.idf, 0);
-  let rows = pool.map((r) => { let s = 0; let cov = 0; for (const t of info) { const x = score(r, t); if (x) { s += x * t.idf; cov += t.idf * (x >= 1.4 ? 1 : 0.6); } } if (norm(r.title) === norm(terms.map((t) => t.w).join(' '))) s *= 2; if (r.kind === 'dica' || r.kind === 'registro') s *= 0.7; return { r, s, cov: cov / tot, hits: info.filter((t) => score(r, t) >= 1.4).map((t) => t.w) }; }).filter((x) => x.s > 0);
+  let rows = pool.map((r) => { let s = 0; let cov = 0; for (const t of info) { const x = score(r, t); if (x) { s += x * t.idf; cov += t.idf * (x >= 1.4 ? 1 : 0.6); } } if (norm(r.title) === norm(terms.map((t) => t.w).join(' '))) s *= 2; s *= 1 + ((r.score ?? 6) - 6) * 0.05; if (r.support && norm(r.title) !== norm(q)) s *= 0.55; if (r.kind === 'dica' || r.kind === 'registro') s *= 0.7; return { r, s, cov: cov / tot, hits: info.filter((t) => score(r, t) >= 1.4).map((t) => t.w) }; }).filter((x) => x.s > 0);
   const best = Math.max(0, ...rows.map((x) => x.cov));
   const full = best > 0.999;
   rows = rows.filter((x) => x.cov >= (full ? 0.999 : best - 0.12)).sort((a, b) => b.s - a.s);
   if (rows.length > 4) rows = rows.filter((x) => x.s >= rows[0].s * 0.22);
   if (!full) rows = rows.slice(0, 12);
+  if (best1) rows.sort((a, b) => (b.r.score ?? 0) - (a.r.score ?? 0));
   const seen = new Set(rows.slice(0, 6).flatMap((x) => x.hits));
-  return { items: rows, filters, terms: info, missing: full ? [] : info.filter((t) => !seen.has(t.w)).map((t) => t.w) };
+  return { items: rows, filters, terms: info, best: best1, missing: full ? [] : info.filter((t) => !seen.has(t.w)).map((t) => t.w) };
 }
 
 // ---------------------------------------------------------------- sugestões
@@ -120,6 +126,7 @@ export function suggest(it) {
   if (m.status === 'descartei') s -= 20;
   if (m.fav) s += 3; if (m.status === 'quero') s += 2.5; if (m.status === 'uso') s += 1.5; if (m.stars) s += m.stars - 3;
   if (it.img) s += 1.5; if (['ok', 'busca'].includes(it.site?.status)) s += 1; if (['gratis', 'freemium'].includes(it.price?.tier)) s += 0.7;
+  if (it.support) s -= 3; // o que interessa costuma ser a ferramenta ligada a ele
   if (it.score != null) s += (it.score - 6) * 0.8;
   if ((it.reels || []).length > 1) s += 0.6; if (it.level === 1) s += 0.4;
   return s + rnd(it.id) * 0.5;

@@ -9,7 +9,9 @@ const DATE = '2026-12-22';
 const goals = (await import(pathToFileURL(path.join(dir, '0-objetivos.mjs')))).default.map(([id, name, subs]) => ({ id, name, subs }));
 const tasks = (await import(pathToFileURL(path.join(dir, '0-tarefas.mjs')))).default.map(([title, tags, steps]) => ({ title, tags, steps: steps.map(([text, ids]) => ({ text, ids })) }));
 const notas = (await import(pathToFileURL(path.join(dir, '0-notas.mjs')))).default;
-const SEM_NOTA = new Set(['gentle-barn']); // lugar, não ferramenta
+const SEM_NOTA = new Set(['gentle-barn', 't-rex']); // um lugar; uma marca não identificada
+// Aparecem em muitos reels só como apoio: o assunto do reel é outra ferramenta ligada a eles.
+const APOIO = new Set(['chatgpt', 'claude', 'claude-code', 'gemini', 'github', 'youtube', 'google-maps', 'fl-studio']);
 const raw = {};
 for (const f of fs.readdirSync(dir).sort()) {
   if (f.startsWith('0-')) continue;
@@ -47,7 +49,7 @@ const items = Object.entries(raw).map(([id, x], order) => {
     reels: x.r, uses: x.u || [], url: x.url || null,
     site: x.k === 'metodo' || x.k === 'dica' || x.k === 'registro' ? null : { status: v[0], note: v[1] || '', date: DATE },
     img: own ? `images/itens/${id}.jpg` : cov ? `images/reels/${cov}.jpg` : null, imgSrc: own ? (LOGOS.has(id) ? 'logo' : id === 'gmaps-scraper' ? 'capa do reel' : 'site oficial') : cov ? 'capa do reel' : null,
-    tags: x.tg || '',
+    tags: `${x.tg || ''}${x.o ? ` conector mcp integracao skill ${x.o}` : ''}`, via: x.o || '', support: APOIO.has(id),
     score: notas[id]?.[0] ?? null, verdict: notas[id]?.[1] || '', guess: !!notas[id]?.[2],
   };
 });

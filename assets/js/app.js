@@ -30,7 +30,8 @@ const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const pic = (it) => { const src = store.imageOf(it); return poster(it) + (src ? `<img class="${/\/reels\//.test(src) ? 'tall' : ''}" src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''); };
 const scoreTag = (it) => (it.score == null ? '' : `<span class="score" title="Avaliação do Claude, de 0 a 10">${scoreText(it)}</span>`);
-const bits = (it) => [it.kind !== 'ferramenta' ? KIND[it.kind] : '', it.price?.tier ? PRICE[it.price.tier] : '', it.level === 3 ? 'Avançado' : ''].filter(Boolean);
+const isTool = (it) => it.kind === 'ferramenta';
+const bits = (it) => [it.via, it.kind !== 'ferramenta' ? KIND[it.kind] : '', it.price?.tier ? PRICE[it.price.tier] : '', it.level === 3 ? 'Avançado' : ''].filter(Boolean);
 
 
 function cardHTML(it, { why = '', i = 0 } = {}) {
@@ -134,7 +135,7 @@ const activeFilters = () => FILTERS.flatMap(([k, , opts]) => (ui.f[k] || []).map
 function explore() {
   const all = store.all();
   view().innerHTML = `
-    <section class="hero"><div class="eyebrow">${plural(all.length, 'item salvo', 'itens salvos')}</div>
+    <section class="hero"><div class="eyebrow">${plural(all.filter(isTool).length, 'ferramenta', 'ferramentas')}</div>
       <h1 class="h-xl">O que você quer fazer hoje?</h1>
       <div class="search">${icon('search')}<input id="q" type="search" autocomplete="off" aria-label="Buscar" placeholder="animar uma foto, achar clientes…" value="${esc(ui.q)}">
         <button class="icon-btn clear ${ui.q ? '' : 'hidden'}" data-act="clear-q" title="Limpar">${icon('x', 's')}</button></div>
@@ -147,6 +148,7 @@ function explore() {
       <button class="icon-btn hidden" id="foldall" data-act="fold-all"></button>
       <button class="icon-btn" data-act="layout" title="${ui.layout === 'grid' ? 'Ver em lista' : 'Ver em grade'}">${icon(ui.layout === 'grid' ? 'list' : 'grid')}</button>
     </div>
+    <div class="views" id="views" role="group" aria-label="O que mostrar"></div>
     <div class="chips" id="fchips"></div><div id="results"></div>`;
   const q = $('#q'); let deb;
   q.oninput = () => { clearTimeout(deb); $('.search .clear').classList.toggle('hidden', !q.value); deb = setTimeout(() => { ui.q = q.value; saveUI(); results(); }, 130); };
@@ -164,9 +166,12 @@ function sectionHTML(key, name, n, body, { sub = false, ic = '' } = {}) {
 function results() {
   if (!$('#results')) return; // a busca pode terminar depois de sair da tela
   const all = store.all(); const res = search(all, ui.q);
-  let list = res.items.filter((x) => passes(x.r)); const score = new Map(list.map((x) => [x.r.id, x.s]));
+  // Sem busca, o catálogo é de ferramentas; métodos, canais, marcas e dicas ficam na outra aba.
+  const both = !!ui.q.trim() || !!ui.f.kind?.length; const other = ui.view === 'refs';
+  $('#views').innerHTML = both ? '' : [['', 'Ferramentas'], ['refs', 'Métodos e referências']].map(([v, l]) => `<button data-act="view" data-v="${v}" aria-pressed="${other === !!v}">${l} <span>${all.filter((it) => isTool(it) !== !!v && passes(it)).length}</span></button>`).join('');
+  let list = res.items.filter((x) => passes(x.r) && (both || isTool(x.r) !== other)); const score = new Map(list.map((x) => [x.r.id, x.s]));
   list = list.map((x) => x.r).sort((ui.group === 'avaliacao' && ui.sort === 'sugestao' ? SORTS.avaliacao : SORTS[ui.sort] || SORTS.sugestao).fn);
-  const ranked = res.terms.length > 0; if (ranked) list.sort((a, b) => score.get(b.id) - score.get(a.id));
+  const ranked = res.terms.length > 0 || res.best; if (ranked) list.sort((a, b) => score.get(b.id) - score.get(a.id));
 
   const inter = $('#interp');
   inter.innerHTML = !ui.q.trim() ? '' : `<span class="faint">Entendi:</span>${res.filters.map((f) => `<span class="chip tag soft">${esc(f.label)}</span>`).join('')}${res.terms.map((t) => `<span class="chip tag line ${res.missing.includes(t.w) ? 'miss' : ''}">${esc(t.w)}</span>`).join('')}
@@ -174,12 +179,15 @@ function results() {
   const chips = activeFilters();
   $('#fchips').innerHTML = chips.map(([k, v, l]) => `<button class="chip tag on" data-unf="${k}" data-v="${esc(v)}">${esc(l)} <span class="x">×</span></button>`).join('') + (chips.length > 1 ? '<button class="chip tag" data-act="clear-f">limpar</button>' : '') + (chips.length || ui.q.trim() ? `<span class="count small">${plural(list.length, 'item', 'itens')}</span>` : '');
   $('#count').textContent = plural(list.length, 'item', 'itens');
-  const rem = !ui.q && !chips.length ? reminders(all) : [];
+  const rem = !ui.q && !chips.length && !other ? reminders(all) : [];
   $('#remind').innerHTML = rem.length ? `<section class="remind"><h2>Para lembrar hoje</h2><div class="strip">${rem.map((r, i) => cardHTML(r.it, { why: r.why, i })).join('')}</div></section>` : '';
 
   const box = $('#results'); box.classList.toggle('still', !!ui.q);
   if (!list.length) box.innerHTML = empty('Nada com esses critérios.', '<button class="btn small" data-act="clear-all">Limpar busca e filtros</button>');
-  else if (ranked) box.innerHTML = listHTML(list);
+  else if (ranked) {
+    const k = { i: 0 }; const tools = list.filter(isTool); const refs = list.filter((it) => !isTool(it));
+    box.innerHTML = (tools.length ? listHTML(tools, k) : '') + (refs.length ? `<h2 class="refs">Métodos e referências</h2>${listHTML(refs, k)}` : '');
+  }
   else {
     const k = { i: 0 };
     box.innerHTML = groupItems(list, ui.group, store.goals).map((g) => (!g.name ? listHTML(g.items, k) : sectionHTML(g.id || g.name, g.name, g.items.length,
@@ -232,9 +240,12 @@ function detail(id) {
     ['Preço', it.price?.tier ? PRICE[it.price.tier] : 'Não informado', /^(O reel não informa|Não informado( no reel)?)\.?$/.test(it.price?.text || '') ? '' : `${it.price?.text || ''} ${it.price?.text && !/^Não informado/.test(it.price.text) ? (PSRC[it.price.src] || PSRC.reel)(fmtDate(store.updated)) : ''}`],
     ['Cadastro', it.signup === 'nao' ? 'Não pede' : it.signup === 'sim' ? 'Pede' : 'Não informado'],
     ['Funciona em', it.platforms?.join(', ') || 'Não informado'], ['Dificuldade', LEVEL[it.level] || 'Não informado'], ['Idioma', it.langs?.join(', ') || 'Não informado'],
+    ...(it.via ? [['Como se usa', it.via, it.uses?.length ? 'O trabalho é feito por esta ferramenta; a IA só recebe o pedido.' : '']] : []),
     ...(it.site ? [['Site', { ok: 'Conferido', busca: 'Confirmado por busca', mudou: 'Mudou', nv: 'Não verificado', sem: 'Não informado' }[it.site.status] || 'Não informado', siteTip]] : []),
   ];
   const linkChips = (l) => `<div class="minis">${l.map((x) => `<a class="mini" href="#/i/${encodeURIComponent(x.id)}"><span class="poster">${pic(x)}</span><span>${esc(x.title)}${x.mark.status === 'uso' ? '<small>você já usa</small>' : ''}</span></a>`).join('')}</div>`;
+  const reelLinks = links.map((l) => `<a class="link quiet" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${icon('play', 'xs')}reel${l.by ? ` de @${esc(l.by)}` : ''}</a>`).join('');
+  const plugged = usedIn.filter((x) => x.via); const others = usedIn.filter((x) => !x.via);
   const ul = (l) => `<ul class="plain">${l.map((x) => `<li>${inline(x)}</li>`).join('')}</ul>`;
   const sec = (t, h) => (h ? `<section class="section"><h2>${t}</h2>${h}</section>` : '');
   view().innerHTML = `<article class="detail">
@@ -243,7 +254,7 @@ function detail(id) {
       <div><div class="eyebrow">${[KIND[it.kind], ...new Set(it.goals.map((g) => store.goals.find((x) => x.id === goalOf(g))?.name || ''))].filter(Boolean).map(esc).join(' · ')}</div>
         <h1 class="d-title">${esc(it.title)}</h1><p class="d-what">${esc(it.what)}</p>
         <div class="d-links">${url ? `<a class="link main" href="${esc(url)}" target="_blank" rel="noopener">${esc(host(url))}${icon('external', 'xs')}</a>` : it.kind === 'ferramenta' || it.kind === 'recurso' ? `<a class="link quiet" href="https://www.google.com/search?q=${encodeURIComponent(it.title + ' site oficial')}" target="_blank" rel="noopener">procurar o site oficial</a>` : ''}
-          ${links.map((l) => `<a class="link quiet" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${icon('play', 'xs')}reel${l.by ? ` de @${esc(l.by)}` : ''}</a>`).join('')}</div>
+          ${it.support ? '' : reelLinks}</div>
       </div></div>
     <div class="actions">
       <button class="icon-btn ${m.fav ? 'on' : ''}" data-act="fav" aria-pressed="${!!m.fav}" title="Favorita">${icon('heart', m.fav ? 'fill' : '')}</button>
@@ -257,9 +268,11 @@ function detail(id) {
     ${it.earn ? sec('O que o reel promete', `<dl class="kv"><dt>Promessa</dt><dd>${esc(it.earn.promise)} <span class="faint">É o que o reel diz, não um resultado comprovado.</span></dd><dt>Custo</dt><dd>${esc(it.earn.cost || 'Não informado')}</dd><dt>Precisa de</dt><dd>${esc(it.earn.req || 'Não informado')}</dd>${it.earn.flags?.length ? `<dt>Atenção</dt><dd>${it.earn.flags.map(esc).join('. ')}.</dd>` : ''}</dl>`) : ''}
     ${sec('Como começar', it.steps?.length ? `<ol class="steps">${it.steps.map((s) => `<li>${inline(s)}</li>`).join('')}</ol>` : '')}
     ${sec(it.kind === 'ferramenta' ? 'Funciona junto com' : 'Usa', uses.length ? linkChips(uses) : '')}
-    ${sec('Dicas do reel', it.tips?.length ? ul(it.tips) : '')}
+    ${sec('Dicas', it.tips?.length ? ul(it.tips) : '')}
     ${sec('Limitações', it.limits?.length ? ul(it.limits) : '')}
-    ${sec('Aparece em', usedIn.length ? linkChips(usedIn) : '')}
+    ${sec('Ferramentas que você liga aqui', plugged.length ? linkChips(plugged) : '')}
+    ${sec('Usada com', others.length ? linkChips(others) : '')}
+    ${sec('Reels em que aparece', it.support && links.length ? `<div class="d-links">${reelLinks}</div>` : '')}
     ${sec('Alternativas', alts.length ? linkChips(alts) : '')}
     <section class="section"><h2>Minhas anotações</h2>
       <div class="stars" role="group" aria-label="Nota">${[1, 2, 3, 4, 5].map((n) => `<button data-act="star" data-v="${n}" class="${(m.stars || 0) >= n ? 'on' : ''}" aria-label="${plural(n, 'estrela', 'estrelas')}">${icon('star', (m.stars || 0) >= n ? 'fill' : '')}</button>`).join('')}</div>
@@ -347,7 +360,7 @@ function needResults() {
     const ok = steps.filter((s) => s.opts.some((o) => ids.has(o.id))).length;
     return `<section class="section"><h2>${esc(t.title)}</h2>${ok ? `<p class="muted">Você já tem ${ok} de ${plural(steps.length, 'etapa', 'etapas')}.</p>` : ''}<ol class="flow">${steps.map((s) => `<li class="${ids.has(s.opts[0].id) ? 'ok' : ''}"><b>${esc(s.text)}</b><div class="minis">${s.opts.map((x) => `<a class="mini ${ids.has(x.id) ? 'mine' : ''}" href="#/i/${encodeURIComponent(x.id)}"><span class="poster">${pic(x)}</span><span>${esc(x.title)}<small>${ids.has(x.id) ? 'você já usa' : esc(priceLabel(x))}</small></span></a>`).join('')}</div></li>`).join('')}</ol></section>`;
   }).join('');
-  const methods = all.filter((x) => x.uses?.length > 1 && x.kind !== 'registro' && x.uses.some((u) => ids.has(u)));
+  const methods = all.filter((x) => x.uses?.length > 1 && x.kind !== 'registro' && !isTool(x) && x.uses.some((u) => ids.has(u)));
   const res = exact ? { items: [], missing: [] } : search(all.filter((x) => x.kind !== 'registro' && x.mark.status !== 'descartei'), q);
   const direct = res.items.slice(0, 6).map((x) => x.r); const dset = new Set(direct.map((x) => x.id));
   const combos = methods.filter((x) => dset.has(x.id) || tasks.some((t) => t.steps.some((s) => s.ids.includes(x.id)))).slice(0, 3);
@@ -539,6 +552,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const it = current === 'i' ? store.get(currentArg) : null; const v = b.dataset.v;
   ({
+    view: () => { ui.view = v; saveUI(); results(); },
     'close-sheet': closeSheet, filters: filterSheet, 'fold-all': foldAll, 'add-have': haveSheet, draw,
     'clear-q': () => { ui.q = ''; saveUI(); explore(); $('#q').focus(); }, 'clear-f': () => { ui.f = {}; saveUI(); const s = !!$('.sheet'); closeSheet(); results(); if (s) filterSheet(); }, 'clear-all': () => { ui.q = ''; ui.f = {}; saveUI(); explore(); },
     layout: () => { ui.layout = ui.layout === 'grid' ? 'list' : 'grid'; saveUI(); b.innerHTML = icon(ui.layout === 'grid' ? 'list' : 'grid'); b.title = ui.layout === 'grid' ? 'Ver em lista' : 'Ver em grade'; results(); },

@@ -171,3 +171,5 @@ summary { cursor: pointer; list-style: none; display: flex; gap: 12px; align-ite
 #fchips:not(:empty) { margin-bottom: 14px; }
 .score { color: var(--ai); font-weight: 500; }
 .verdict { display: flex; gap: 16px; align-items: flex-start; margin: 24px 0 0; } .verdict b { font-size: 34px; font-weight: 300; line-height: 1.1; color: var(--ai); min-width: 46px; } .verdict p { margin: 2px 0 0; line-height: 1.45; } .verdict small { display: block; font-size: 13.5px; color: var(--ink-3); margin-top: 3px; }
+.views { display: flex; gap: 22px; margin: 4px 0 14px; } .views:empty { display: none; } .views button { padding: 8px 0; font-size: 16px; color: var(--ink-3); border-bottom: 1.5px solid transparent; } .views button span { font-size: 13.5px; } .views button[aria-pressed=true] { color: var(--ink); border-color: var(--ai); }
+h2.refs { font-size: 17px; font-weight: 400; color: var(--ink-3); margin: 34px 0 14px; }
