@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { esc, inline, block } from './md.js';
 import {
   search, SORTS, GROUPS, groupItems, similar, reminders, suggest, matchTasks, setGoals, goalLabel, goalOf, lastUse, daysSince,
-  KIND, PRICE, priceLabel, LEVEL, STATUS,
+  KIND, PRICE, priceLabel, LEVEL, STATUS, BANDS, bandOf, scoreText,
 } from './smart.js';
 import { parseFicha, splitFichas, norm, slugify } from './parser.js';
 
@@ -29,6 +29,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const pic = (it) => { const src = store.imageOf(it); return poster(it) + (src ? `<img class="${/\/reels\//.test(src) ? 'tall' : ''}" src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''); };
+const scoreTag = (it) => (it.score == null ? '' : `<span class="score" title="Avaliação do Claude, de 0 a 10">${scoreText(it)}</span>`);
 const bits = (it) => [it.kind !== 'ferramenta' ? KIND[it.kind] : '', it.price?.tier ? PRICE[it.price.tier] : '', it.level === 3 ? 'Avançado' : ''].filter(Boolean);
 
 
@@ -39,14 +40,14 @@ function cardHTML(it, { why = '', i = 0 } = {}) {
     <a href="#/i/${encodeURIComponent(it.id)}"><div class="poster">${pic(it)}</div><h3>${esc(it.title)}</h3></a>
     ${badges.length ? `<div class="badges">${badges.map((b) => `<span class="badge">${b}</span>`).join('')}</div>` : ''}
     ${u ? `<a class="go" href="${esc(u)}" target="_blank" rel="noopener" title="${it.url ? 'Abrir ' + esc(host(u)) : 'Abrir o reel'}">${icon(it.url ? 'external' : 'play')}</a>` : ''}
-    <div class="meta">${bits(it).map(esc).join('<span class="faint">·</span>') || esc(goalLabel(it.goals[0]))}</div>
+    <div class="meta">${scoreTag(it)}${bits(it).map(esc).join('<span class="faint">·</span>') || esc(goalLabel(it.goals[0]))}</div>
     ${why ? `<div class="why">${esc(why)}</div>` : ''}
   </article>`;
 }
 function rowHTML(it, extra) {
   const u = safeUrl(it.url) || store.links(it)[0]?.url;
   return `<div class="row"><a class="row-main" href="#/i/${encodeURIComponent(it.id)}"><div class="poster">${pic(it)}</div>
-    <div><h3>${esc(it.title)}${it.mark?.fav ? icon('heart', 'fill xs') : ''}</h3><p>${esc(extra ?? it.what)}</p><div class="meta">${[...bits(it), ...(it.platforms || []).slice(0, 2)].map(esc).join(' · ')}</div></div></a>
+    <div><h3>${esc(it.title)}${it.mark?.fav ? icon('heart', 'fill xs') : ''}</h3><p>${esc(extra ?? it.what)}</p><div class="meta">${scoreTag(it)} ${[...bits(it), ...(it.platforms || []).slice(0, 2)].map(esc).join(' · ')}</div></div></a>
     ${u ? `<a class="icon-btn" href="${esc(u)}" target="_blank" rel="noopener" title="${it.url ? 'Abrir ' + esc(host(u)) : 'Abrir o reel'}">${icon(it.url ? 'external' : 'play', 's')}</a>` : ''}</div>`;
 }
 const listHTML = (items, k = { i: 0 }) => (ui.layout === 'grid' ? `<div class="grid">${items.map((r) => cardHTML(r, { i: k.i++ })).join('')}</div>` : `<div class="list">${items.map((r) => rowHTML(r)).join('')}</div>`);
@@ -117,6 +118,7 @@ function route() {
 // ================================================================ EXPLORAR
 const FILTERS = [
   ['goal', 'Objetivo', () => store.goals.map((g) => [g.id, g.name]), (it, v) => it.goals.some((g) => goalOf(g) === v)],
+  ['band', 'Avaliação', () => [...BANDS.map((b) => [b[0], b[1]]), ['sem', 'Sem avaliação']], (it, v) => bandOf(it) === v],
   ['price', 'Preço', () => [...Object.entries(PRICE), ['ni', 'Não informado']], (it, v) => (it.price?.tier || 'ni') === v],
   ['signup', 'Cadastro', () => [['nao', 'Sem cadastro'], ['sim', 'Pede cadastro'], ['ni', 'Não informado']], (it, v) => (it.signup || 'ni') === v],
   ['platform', 'Onde funciona', () => ['Web', 'Celular', 'Computador', 'Plugin de áudio', 'Extensão', 'Câmera'].filter((p) => store.all().some((i) => i.platforms?.includes(p))).map((p) => [p, p]), (it, v) => it.platforms?.includes(v)],
@@ -163,7 +165,7 @@ function results() {
   if (!$('#results')) return; // a busca pode terminar depois de sair da tela
   const all = store.all(); const res = search(all, ui.q);
   let list = res.items.filter((x) => passes(x.r)); const score = new Map(list.map((x) => [x.r.id, x.s]));
-  list = list.map((x) => x.r).sort(SORTS[ui.sort]?.fn || SORTS.sugestao.fn);
+  list = list.map((x) => x.r).sort((ui.group === 'avaliacao' && ui.sort === 'sugestao' ? SORTS.avaliacao : SORTS[ui.sort] || SORTS.sugestao).fn);
   const ranked = res.terms.length > 0; if (ranked) list.sort((a, b) => score.get(b.id) - score.get(a.id));
 
   const inter = $('#interp');
@@ -249,6 +251,7 @@ function detail(id) {
       <span class="spacer"></span><button class="icon-btn" data-act="share" title="Compartilhar">${icon('share')}</button><a class="icon-btn" href="#/editar/${encodeURIComponent(it.id)}" title="Editar">${icon('edit')}</a>
     </div>
     ${(it.alerts || []).length ? `<div class="alerts">${it.alerts.map((a) => `<p>${icon('alert', 's')}<span><b>${ALERT[a.type] || 'Atenção'}.</b> ${esc(a.text)}</span></p>`).join('')}</div>` : ''}
+    ${it.score == null ? '' : `<div class="verdict"><b>${scoreText(it)}</b><p>${esc(it.verdict)}<small>Avaliação do Claude${it.guess ? '. Conheço pouco este item, então é um palpite' : ''}.</small></p></div>`}
     <dl class="facts">${facts.map(([k, v, tip]) => `<div class="fact"><dt>${k}</dt><dd>${esc(v)}</dd>${tip?.trim() ? `<dd class="tip">${esc(tip.trim())}</dd>` : ''}</div>`).join('')}</dl>
     ${sec('Quando usar', it.when ? `<p class="lead">${esc(it.when)}</p>` : '')}
     ${it.earn ? sec('O que o reel promete', `<dl class="kv"><dt>Promessa</dt><dd>${esc(it.earn.promise)} <span class="faint">É o que o reel diz, não um resultado comprovado.</span></dd><dt>Custo</dt><dd>${esc(it.earn.cost || 'Não informado')}</dd><dt>Precisa de</dt><dd>${esc(it.earn.req || 'Não informado')}</dd>${it.earn.flags?.length ? `<dt>Atenção</dt><dd>${it.earn.flags.map(esc).join('. ')}.</dd>` : ''}</dl>`) : ''}

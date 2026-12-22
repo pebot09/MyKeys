@@ -17,6 +17,7 @@ Em Ajustes, cole um token *fine-grained* com acesso **só a este repositório** 
 | Arquivo | O que é |
 | --- | --- |
 | `tools/curadoria/*.mjs` | Classificação feita item a item. É aqui que se corrige um item da base. |
+| `tools/curadoria/0-notas.mjs` | Avaliação do Claude, de 0 a 10, com o motivo. É opinião. |
 | `data/items.json` | Gerado: itens, objetivos e tarefas prontas. |
 | `data/reels.json` | Gerado: resumo de cada ficha original, sem dados pessoais nem notas de conferência. |
 | `data/user.json` | O que é seu, gravado pelo app. |

@@ -8,6 +8,8 @@ const dir = path.join(root, 'tools/curadoria');
 const DATE = '2026-12-22';
 const goals = (await import(pathToFileURL(path.join(dir, '0-objetivos.mjs')))).default.map(([id, name, subs]) => ({ id, name, subs }));
 const tasks = (await import(pathToFileURL(path.join(dir, '0-tarefas.mjs')))).default.map(([title, tags, steps]) => ({ title, tags, steps: steps.map(([text, ids]) => ({ text, ids })) }));
+const notas = (await import(pathToFileURL(path.join(dir, '0-notas.mjs')))).default;
+const SEM_NOTA = new Set(['gentle-barn']); // lugar, não ferramenta
 const raw = {};
 for (const f of fs.readdirSync(dir).sort()) {
   if (f.startsWith('0-')) continue;
@@ -46,6 +48,7 @@ const items = Object.entries(raw).map(([id, x], order) => {
     site: x.k === 'metodo' || x.k === 'dica' || x.k === 'registro' ? null : { status: v[0], note: v[1] || '', date: DATE },
     img: own ? `images/itens/${id}.jpg` : cov ? `images/reels/${cov}.jpg` : null, imgSrc: own ? (LOGOS.has(id) ? 'logo' : id === 'gmaps-scraper' ? 'capa do reel' : 'site oficial') : cov ? 'capa do reel' : null,
     tags: x.tg || '',
+    score: notas[id]?.[0] ?? null, verdict: notas[id]?.[1] || '', guess: !!notas[id]?.[2],
   };
 });
 // Alternativas valem nos dois sentidos.
@@ -55,6 +58,11 @@ for (const i of items) for (const a of i.alt) if (by[a] && !by[a].alt.includes(i
 const covered = new Set(items.flatMap((i) => i.reels));
 for (const r of reels) if (!covered.has(r.n)) errs.push('reel sem item: ' + r.n);
 for (const t of tasks) for (const st of t.steps) for (const id of st.ids) if (!raw[id]) errs.push(`tarefa ${t.title}: ${id}`);
+for (const id of Object.keys(notas)) if (!raw[id]) errs.push('nota sem item: ' + id);
+for (const i of items) {
+  const pede = i.kind !== 'registro' && !SEM_NOTA.has(i.id);
+  if (pede && !(i.score >= 0 && i.score <= 10 && i.verdict)) errs.push('sem nota: ' + i.id);
+}
 if (errs.length) { console.error(errs.join('\n')); process.exit(1); }
 fs.writeFileSync(path.join(root, 'data/items.json'), JSON.stringify({ v: 1, updated: DATE, goals, tasks, items }));
 
@@ -64,6 +72,7 @@ console.log('tipo', count((i) => i.kind));
 console.log('objetivo', count((i) => [...new Set(i.goals.map((g) => g.split('/')[0]))]));
 console.log('sub', count((i) => i.goals));
 console.log('preço', count((i) => i.price.tier || 'não informado'), 'origem', count((i) => i.price.src));
+console.log('nota', count((i) => (i.score == null ? 'sem nota' : Math.floor(i.score))));
 console.log('site', count((i) => i.site?.status || 'não se aplica'));
 console.log('imagem', count((i) => i.imgSrc || 'ilustração'));
 console.log('sem imagem real:', items.filter((i) => !i.img && !raw[i.id].curto && !/^51|^50/.test(i.reels[0])).map((i) => i.id).join(', '));

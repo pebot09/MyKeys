@@ -63,7 +63,7 @@ export const store = {
   all() {
     if (this._all) return this._all;
     const map = new Map(this.base.map((r) => [r.id, r]));
-    for (const [id, it] of Object.entries(this.user.items)) map.set(id, { ...it, edited: map.has(id), order: map.get(id)?.order ?? 1000 + (it.createdAt || 0) / 1e10 });
+    for (const [id, it] of Object.entries(this.user.items)) { const b = map.get(id); map.set(id, { ...it, score: b?.score ?? null, verdict: b?.verdict || '', guess: !!b?.guess, edited: map.has(id), order: map.get(id)?.order ?? 1000 + (it.createdAt || 0) / 1e10 }); }
     for (const [id, t] of Object.entries(this.user.deleted)) if (t > (this.user.items[id]?.updatedAt || 0)) map.delete(id);
     this._all = [...map.values()].map((r) => ({ ...r, mark: this.user.marks[r.id] || {} })).sort((a, b) => a.order - b.order);
     return this._all;
@@ -73,7 +73,7 @@ export const store = {
     return [...(it.reels || []).map((n) => this.reels.get(n)).filter(Boolean).map((r) => ({ url: r.url, by: r.by, n: r.n })), ...(it.links || [])];
   },
   saveItem(it) {
-    const { mark, _s, edited, order, ...clean } = it;
+    const { mark, _s, edited, order, score, verdict, guess, ...clean } = it;
     clean.updatedAt = now();
     clean.createdAt ||= clean.updatedAt;
     this.user.items[clean.id] = clean;

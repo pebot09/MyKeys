@@ -6,6 +6,10 @@ export const KIND = { ferramenta: 'Ferramenta', metodo: 'Método', dica: 'Dica',
 export const PRICE = { gratis: 'Grátis', freemium: 'Tem plano grátis', pago: 'Pago' };
 export const priceLabel = (it) => PRICE[it.price?.tier] || 'Preço não informado';
 export const LEVEL = { 1: 'Fácil', 2: 'Médio', 3: 'Avançado' };
+// Avaliação do Claude (0 a 10), em faixas que viram categoria
+export const BANDS = [['b9', '9 a 10 · Essenciais', 9], ['b8', '8 a 8,9 · Muito fortes', 8], ['b7', '7 a 7,9 · Valem a pena', 7], ['b6', '6 a 6,9 · Úteis em alguns casos', 6], ['b0', 'Abaixo de 6 · Pode pular', 0]];
+export const bandOf = (it) => (it.score == null ? 'sem' : BANDS.find((b) => it.score >= b[2])[0]);
+export const scoreText = (it) => (it.score == null ? '' : String(it.score).replace('.', ','));
 export const STATUS = { quero: 'Quero testar', uso: 'Já uso', descartei: 'Testei e descartei' };
 
 // ---------------------------------------------------------------- palavras
@@ -116,6 +120,7 @@ export function suggest(it) {
   if (m.status === 'descartei') s -= 20;
   if (m.fav) s += 3; if (m.status === 'quero') s += 2.5; if (m.status === 'uso') s += 1.5; if (m.stars) s += m.stars - 3;
   if (it.img) s += 1.5; if (['ok', 'busca'].includes(it.site?.status)) s += 1; if (['gratis', 'freemium'].includes(it.price?.tier)) s += 0.7;
+  if (it.score != null) s += (it.score - 6) * 0.8;
   if ((it.reels || []).length > 1) s += 0.6; if (it.level === 1) s += 0.4;
   return s + rnd(it.id) * 0.5;
 }
@@ -136,6 +141,7 @@ const PO = { gratis: 0, freemium: 1, pago: 2 };
 const byName = (a, b) => a.title.localeCompare(b.title, 'pt', { sensitivity: 'base' });
 export const SORTS = {
   sugestao: { label: 'Sugeridas', fn: (a, b) => suggest(b) - suggest(a) },
+  avaliacao: { label: 'Melhor avaliadas', fn: (a, b) => (b.score ?? -1) - (a.score ?? -1) || suggest(b) - suggest(a) },
   nome: { label: 'A a Z', fn: byName },
   preco: { label: 'Grátis primeiro', fn: (a, b) => (PO[a.price?.tier] ?? 3) - (PO[b.price?.tier] ?? 3) || suggest(b) - suggest(a) },
   facil: { label: 'Mais fáceis', fn: (a, b) => (a.level || 9) - (b.level || 9) || suggest(b) - suggest(a) },
@@ -146,6 +152,7 @@ export const SORTS = {
 const one = (order, f) => ({ order, f });
 export const GROUPS = {
   objetivo: { label: 'Objetivo', sub: true },
+  avaliacao: { label: 'Avaliação', ...one([...BANDS.map((b) => b[1]), 'Sem avaliação'], (it) => [BANDS.find((b) => b[0] === bandOf(it))?.[1] || 'Sem avaliação']) },
   preco: { label: 'Preço', ...one([...Object.values(PRICE), 'Preço não informado'], (it) => [priceLabel(it)]) },
   plataforma: { label: 'Onde funciona', ...one(['Web', 'Celular', 'Computador', 'Plugin de áudio', 'Extensão', 'Câmera', 'Não informado'], (it) => (it.platforms?.length ? it.platforms : ['Não informado'])) },
   nivel: { label: 'Dificuldade', ...one(['Fácil', 'Médio', 'Avançado', 'Não informado'], (it) => [LEVEL[it.level] || 'Não informado']) },
