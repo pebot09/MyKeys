@@ -21,7 +21,7 @@ const errs = [];
 const KIND = ['ferramenta', 'metodo', 'dica', 'recurso', 'registro'];
 const TIER = { gratis: 'gratis', freemium: 'freemium', pago: 'pago', nao: null };
 const SITE = { ok: 'ok', busca: 'busca', mudou: 'mudou', nv: 'nv', sem: 'sem' };
-const LOGOS = new Set('chatgpt claude claude-code gemini nano-banana google-flow elevenlabs dreamina kling runway minimax midjourney perplexity notebooklm ai-studio github capcut youtube google-maps search-console recuperacao-chromebook chromeos-flex meta-ads photoshop after-effects ableton fl-studio ifixit shodan devtools'.split(' '));
+const LOGOS = new Set('chatgpt claude claude-code gemini nano-banana google-flow elevenlabs dreamina kling runway minimax midjourney perplexity notebooklm ai-studio github capcut youtube google-maps search-console recuperacao-chromebook chromeos-flex meta-ads photoshop after-effects ableton ifixit shodan devtools'.split(' '));
 
 const items = Object.entries(raw).map(([id, x], order) => {
   const need = (c, m) => { if (!c) errs.push(`${id}: ${m}`); };
